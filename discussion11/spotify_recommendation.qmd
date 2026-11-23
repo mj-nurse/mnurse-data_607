@@ -1,0 +1,180 @@
+---
+title: "Discussion 11 - Analyzing Spotify's Recommendation System"
+author: "Marlon Nurse"
+format: html
+---
+
+# Introduction
+
+Spotify is a music streaming platform that relies heavily on personalized recommendation systems to help users discover music. Features such as Discover Weekly, Daily Mix, Release Radar, and personalized recommendations on the Home page use information about a listener's behavior and preferences to decide what content to recommend.
+
+For this analysis, I will examine Spotify's recommendation system using Scenario Design from both Spotify's perspective and the listener's perspective. I will also use publicly available information from Spotify to reverse engineer some of the signals and methods that appear to influence recommendations and suggest ways the system could be improved.
+
+# Scenario Design: Spotify's Perspective
+
+## 1. Who are the target users?
+
+Spotify's primary target users are people who listen to music, podcasts, and other audio content through the platform. These users range from people who already know exactly what they want to hear to people who depend on Spotify to help them discover something new.
+
+For the recommendation system specifically, an important target group is listeners who want personalized content without having to manually search through Spotify's large catalog.
+
+## 2. What are Spotify's key goals?
+
+From Spotify's perspective, one major goal is to keep users engaged with the platform by consistently providing content they are likely to enjoy.
+
+Another goal is discovery. Spotify wants users to find songs and artists they may not have discovered on their own. For example, Spotify has stated that Discover Weekly is designed specifically around introducing users to new content rather than simply replaying their existing favorites.
+
+The recommendation system also benefits Spotify by making the service feel more personalized. If users regularly find music they enjoy through Spotify's recommendations, they have more reason to continue using the platform.
+
+## 3. How does the recommendation system help accomplish those goals?
+
+Spotify uses personalization to reduce the amount of searching that users have to do. Instead of asking users to manually find every song, the platform creates personalized playlists and recommendations based on what it believes each listener will enjoy.
+
+Spotify has publicly explained that its recommendation systems can consider listening history as well as relationships between songs. Spotify has also described signals such as listening to an entire song, skipping songs, adding songs to playlists, and interacting with artists as information that can help shape personalization.
+
+By using these signals, Spotify can continuously update its understanding of a listener's preferences and recommend content that may keep that user engaged.
+
+# Scenario Design: Listener Perspective
+
+## 1. Who are the target users?
+
+From the customer perspective, the users are Spotify listeners who want a convenient way to find music they enjoy.
+
+Different listeners may have different needs. Some users may want familiar music, while others may specifically want to discover new artists. A user may also want different recommendations depending on the situation, such as music for the gym, studying, driving, or relaxing.
+
+## 2. What are the users' key goals?
+
+The main user goal is not simply to receive recommendations. The real goal is to quickly find music that fits what the listener wants at that moment.
+
+A listener may want to:
+
+- Discover new artists and songs
+- Hear music similar to songs they already enjoy
+- Find music that matches a particular activity or mood
+- Avoid repeatedly hearing songs they do not like
+- Spend less time searching and more time listening
+
+## 3. How does Spotify help users accomplish those goals?
+
+Spotify provides several recommendation experiences designed for different goals.
+
+Discover Weekly focuses heavily on discovery, while Daily Mix is more centered around music the listener already enjoys with some new content mixed in. Release Radar helps listeners find new releases from artists they already follow or listen to.
+
+Spotify has also introduced more direct controls over recommendations. Users can exclude certain tracks or playlists from their Taste Profile so that listening to something such as sleep music does not strongly influence future recommendations.
+
+These features make it easier for listeners to find relevant music without manually searching through the entire Spotify catalog.
+
+# Reverse Engineering Spotify's Recommendation System
+
+Spotify does not publicly reveal every detail of its recommendation algorithms, so it is not possible to completely reverse engineer the system. However, Spotify has published enough information to identify several important pieces.
+
+## Listening Behavior
+
+One of the clearest signals appears to be listening behavior. Spotify has stated that actions such as listening to a complete song, skipping a song, adding a song to a playlist, and interacting with an artist can provide signals about a user's preferences.
+
+For example, repeatedly listening to an artist or saving several of that artist's songs would likely provide a stronger indication of interest than listening to one song once.
+
+## Relationships Between Songs
+
+Spotify has explained that its personalization algorithms can examine relationships between tracks and identify songs that are frequently listened to together.
+
+This means recommendations do not have to be based only on genre labels. If listeners who frequently play one song also tend to listen to another song, that relationship can potentially help Spotify generate recommendations.
+
+## Audio Similarity
+
+Spotify has also described recommendation systems that examine audio attributes and similarities between tracks. This could help the platform recommend music that sounds similar to songs the listener already enjoys.
+
+## Other Listeners
+
+Discover Weekly has historically used information not only about an individual's listening habits but also about what other people are listening to and adding to playlists. This allows Spotify to identify music that may appeal to people with similar listening patterns.
+
+## Human Curation
+
+Spotify's recommendation experience is not entirely algorithmic. The company also uses editorial teams. Spotify has described systems that combine human editorial decisions with personalization algorithms.
+
+This is important because recommendations can use both human knowledge about music and patterns found in large amounts of listening data.
+
+# Strengths of Spotify's Recommendation System
+
+One major strength is that Spotify does not appear to use one recommendation system for every situation. Different products can optimize for different user goals.
+
+For example, Discover Weekly emphasizes discovering unfamiliar content, while Daily Mix focuses more heavily on familiar music with some new recommendations included.
+
+Another strength is the amount of feedback available to the system. Every listen, skip, save, playlist addition, and artist interaction can potentially provide information about what a listener enjoys.
+
+Spotify has also started giving users more control over their personalization. Features such as excluding tracks from the Taste Profile and adjusting Discover Weekly by genre give listeners more influence over what the system learns from their activity.
+
+# Recommendations for Improvement
+
+## Explain Why a Song Was Recommended
+
+I think Spotify could provide more transparency about why individual songs are recommended.
+
+For example, underneath a recommendation Spotify could display a short explanation such as:
+
+- "Because you listen to J. Cole"
+- "Popular with listeners who play this artist"
+- "Similar to songs in your gym playlist"
+
+This would help users understand why a recommendation appeared and make the system feel less like a black box.
+
+## Give Users More Direct Feedback Controls
+
+Spotify already lets users influence their Taste Profile, but I would expand these controls.
+
+Users could have options such as:
+
+- More like this
+- Less like this
+- More from this genre
+- Less from this genre
+- Do not use this listening session for recommendations
+
+This would allow users to directly communicate their preferences instead of requiring the algorithm to infer everything from behavior.
+
+## Add a Temporary Listening Mode
+
+A user's listening behavior does not always represent their normal taste.
+
+For example, someone may play children's music for a family member, holiday music in December, or a playlist for a party. I would add an easy temporary listening mode where activity during that session does not influence long-term recommendations.
+
+Spotify currently allows users to exclude individual tracks and playlists from their Taste Profile, but a temporary session control could make this easier when the user knows in advance that the listening is not representative of their normal preferences.
+
+## Allow Different Recommendation Goals
+
+Spotify could also let users tell the system what they want from a recommendation session.
+
+For example:
+
+- Mostly familiar music
+- Completely new music
+- Similar artists
+- New genres
+- Popular songs
+- Lesser-known artists
+
+Spotify has already introduced some controls over Discover Weekly and other personalized experiences, so expanding this idea could give listeners even more control over the balance between familiarity and discovery.
+
+# Conclusion
+
+Spotify's recommender system works well because it attempts to solve a real user problem: there is far more music available than any listener could reasonably search through manually. Personalization helps reduce that problem by using listening behavior, relationships between songs, audio characteristics, and other signals to narrow the catalog down to music that may be relevant to each listener.
+
+From Spotify's perspective, successful recommendations can increase engagement and encourage users to continue using the platform. From the listener's perspective, the system is successful when it makes discovering enjoyable music easier.
+
+The biggest opportunity for improvement is giving listeners more visibility and control over the recommendation process. Spotify has already begun moving in this direction with Taste Profile controls and customizable recommendation features. Expanding those controls and explaining why recommendations appear could make the system feel even more personal while allowing listeners to actively shape how Spotify understands their taste.
+
+# Sources
+
+Spotify Engineering. "What Made Discover Weekly One of Our Most Successful Feature Launches to Date?"
+
+Spotify Engineering. "Humans + Machines: A Look Behind the Playlists Powered by Spotify's Algotorial Technology."
+
+Spotify Engineering. "Introducing Voyager: Spotify's New Nearest-Neighbor Search Library."
+
+Spotify Support. "Taste Profile."
+
+Spotify Support. "Exclude a Playlist or Track From Your Taste Profile."
+
+Spotify Newsroom. "The Art and Science Behind Spotify Wrapped."
+
+Spotify Research. "Accelerating Creator Audience Building Through Centralized Exploration."

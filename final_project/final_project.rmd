@@ -1,0 +1,492 @@
+---
+title: "Income, Health Insurance Coverage, and Preventive Healthcare Utilization in New York State"
+author: "Marlon Nurse"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    embed-resources: true
+editor: visual
+---
+
+## Introduction
+
+Preventive healthcare plays an important role in identifying health conditions early and improving long-term patient outcomes. However, access to preventive healthcare services may vary depending on socioeconomic factors such as household income and health insurance coverage.
+
+Working in healthcare analytics has exposed me to the challenges healthcare organizations face when trying to improve patient participation in preventive services. For this project, I will investigate whether household income and health insurance coverage are associated with differences in preventive healthcare utilization across New York State.
+
+## Research Question
+
+Are counties with lower median household incomes and higher uninsured rates associated with lower preventive healthcare utilization?
+
+This analysis will focus on three preventive healthcare measures:
+
+- Routine medical checkups
+
+- Breast cancer screenings
+
+- Colorectal cancer screenings
+
+The project will follow the data science workflow: Obtain, Scrub, Explore, Model, and Interpret.
+
+## Load Packages
+
+```{r}
+library(tidyverse)
+library(broom)
+library(sf)
+```
+
+## Data Acquisition
+
+The CDC PLACES 2025 dataset was obtained from the CDC and filtered to include only New York State. The data was uploaded to GitHub for reproducibility. Three preventive healthcare measures were selected using age-adjusted prevalence rates, and the dataset was transformed from long to wide format to create one observation per county.
+
+```{r}
+# Acquire CDC data
+cdc_url <- "https://raw.githubusercontent.com/mj-nurse/mnurse-data_607/refs/heads/main/final_project/cdc_places_ny_2025.csv"
+
+cdc_raw <- read_csv(cdc_url, show_col_types = FALSE)
+
+# Filter and clean healthcare measures
+cdc_clean <- cdc_raw %>%
+  filter(
+    MeasureId %in% c("CHECKUP", "COLON_SCREEN", "MAMMOUSE"),
+    DataValueTypeID == "AgeAdjPrv"
+  ) %>%
+  transmute(
+    county_fips = as.character(LocationID),
+    county = LocationName,
+    year = Year,
+    measure = MeasureId,
+    rate = Data_Value
+  )
+
+# Confirm measure coverage and reporting years
+cdc_clean %>%
+  count(measure, year)
+
+# Transform from long to wide format
+cdc_wide <- cdc_clean %>%
+  select(-year) %>%
+  pivot_wider(names_from = measure, values_from = rate) %>%
+  rename(
+    checkup_rate = CHECKUP,
+    colorectal_rate = COLON_SCREEN,
+    mammography_rate = MAMMOUSE
+  ) %>%
+  arrange(county)
+
+# Validate the cleaned dataset
+stopifnot(
+  nrow(cdc_wide) == 62,
+  anyDuplicated(cdc_wide$county_fips) == 0,
+  !anyNA(cdc_wide)
+)
+
+head(cdc_wide)
+```
+
+Socioeconomic data was obtained from the U.S. Census Bureau's 2019–2023 American Community Survey (ACS) using the DP03 Selected Economic Characteristics table. Median household income and the percentage of the population without health insurance were extracted for all 62 New York counties. The dataset was then reshaped and cleaned to prepare it for integration with the CDC data.
+
+```{r}
+# Acquire Census data
+census_url <- "https://raw.githubusercontent.com/mj-nurse/mnurse-data_607/refs/heads/main/final_project/census.csv"
+
+census_raw <- read_csv(census_url, show_col_types = FALSE)
+
+# Verify the selected Census rows
+labels <- str_squish(census_raw$`Label (Grouping)`)
+
+stopifnot(
+  labels[68] == "Median household income (dollars)",
+  labels[102] == "Civilian noninstitutionalized population",
+  labels[106] == "No health insurance coverage"
+)
+
+# Extract and transform socioeconomic variables
+census_clean <- census_raw %>%
+  mutate(row_id = row_number()) %>%
+  filter(row_id %in% c(68, 106)) %>%
+  select(row_id, ends_with("!!Estimate"), ends_with("!!Percent")) %>%
+  pivot_longer(
+    cols = -row_id,
+    names_to = c("county", "statistic"),
+    names_sep = "!!",
+    values_to = "value",
+    values_transform = list(value = as.character)
+  ) %>%
+  filter(
+    (row_id == 68 & statistic == "Estimate") |
+    (row_id == 106 & statistic == "Percent")
+  ) %>%
+  mutate(
+    county = str_remove(county, " County, New York$"),
+    variable = if_else(row_id == 68, "median_income", "uninsured_rate"),
+    value = parse_number(value)
+  ) %>%
+  select(county, variable, value) %>%
+  pivot_wider(names_from = variable, values_from = value) %>%
+  arrange(county)
+
+# Validate the cleaned dataset
+stopifnot(
+  nrow(census_clean) == 62,
+  anyDuplicated(census_clean$county) == 0,
+  !anyNA(census_clean),
+  all(census_clean$median_income > 0),
+  all(between(census_clean$uninsured_rate, 0, 100))
+)
+
+head(census_clean)
+```
+
+## Data Integration
+
+The CDC and Census datasets were combined using standardized county names. Before joining, both datasets were checked for duplicate and unmatched counties. The resulting dataset contains preventive healthcare rates, median household income, and uninsured rates for all 62 New York counties.
+
+```{r}
+# Validate county matches
+stopifnot(
+  anyDuplicated(cdc_wide$county) == 0,
+  anyDuplicated(census_clean$county) == 0,
+  setequal(cdc_wide$county, census_clean$county)
+)
+
+# Combine CDC and Census data
+healthcare_data <- cdc_wide %>%
+  inner_join(census_clean, by = "county") %>%
+  arrange(county)
+
+# Validate the combined dataset
+stopifnot(
+  nrow(healthcare_data) == 62,
+  ncol(healthcare_data) == 7,
+  !anyNA(healthcare_data)
+)
+
+head(healthcare_data)
+```
+
+## Data Analysis
+
+```{r}
+summary(healthcare_data %>%
+          select(median_income, uninsured_rate, checkup_rate,
+                 mammography_rate, colorectal_rate))
+
+```
+
+Routine checkup rates are relatively consistent across counties, while mammography and colorectal screening rates exhibit greater variation. The maximum uninsured rate of 19.6% also stands out considerably compared to the median of 4.25%.
+
+```{r}
+# Create a reusable dataset for visualizations
+healthcare_long <- healthcare_data %>%
+  pivot_longer(
+    cols = c(checkup_rate, mammography_rate, colorectal_rate),
+    names_to = "measure",
+    values_to = "rate"
+  ) %>%
+  mutate(
+    measure = recode(
+      measure,
+      checkup_rate = "Routine Checkups",
+      mammography_rate = "Mammography",
+      colorectal_rate = "Colorectal Screening"
+    )
+  )
+
+# Visualize healthcare distributions
+ggplot(healthcare_long, aes(x = measure, y = rate, fill = measure)) +
+  geom_boxplot() +
+  labs(
+    title = "Preventive Healthcare Across New York Counties",
+    x = "Healthcare Measure",
+    y = "Age-Adjusted Prevalence (%)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+Routine medical checkups have the least variation across counties, with a median rate of 78.1%. Mammography rates vary more widely, while colorectal cancer screening has the lowest median rate at approximately 62%. Each measure represents a different eligible population, which should be considered when comparing rates.
+
+```{r}
+correlation_matrix <- healthcare_data %>%
+  select(
+    median_income,
+    uninsured_rate,
+    checkup_rate,
+    mammography_rate,
+    colorectal_rate
+  ) %>%
+  cor(method = "pearson")
+
+round(correlation_matrix, 3)
+```
+
+The correlation analysis shows that median household income has a positive relationship with all three preventive healthcare measures, while uninsured rates have a negative relationship. Colorectal cancer screening has the strongest correlation with median household income (0.371) and uninsured rates (-0.234). However, most of the relationships are relatively weak, suggesting that additional factors beyond income and insurance coverage may influence preventive healthcare utilization across New York counties. These correlations do not establish causation or statistical significance.
+
+```{r}
+ggplot(healthcare_long, aes(x = median_income, y = rate)) +
+  geom_point(color = "steelblue", alpha = 0.7) +
+  geom_smooth(method = "lm", formula = y ~ x,
+              color = "red", se = TRUE) +
+  facet_wrap(~measure, scales = "free_y") +
+  scale_x_continuous(labels = scales::label_dollar()) +
+  labs(
+    title = "Household Income and Preventive Healthcare",
+    subtitle = "Comparison Across New York State Counties",
+    x = "Median Household Income",
+    y = "Age-Adjusted Prevalence (%)"
+  ) +
+  theme_minimal()
+```
+
+Median household income is positively correlated with all three preventive healthcare measures, with colorectal cancer screening exhibiting the strongest relationship (r = 0.371). However, the variation around the regression lines suggests that income alone cannot fully explain differences in preventive healthcare utilization.
+
+```{r}
+ggplot(healthcare_long, aes(x = uninsured_rate, y = rate)) +
+  geom_point(color = "steelblue", alpha = 0.7) +
+  geom_smooth(method = "lm", formula = y ~ x,
+              color = "red", se = TRUE) +
+  facet_wrap(~measure, scales = "free_y") +
+  labs(
+    title = "Health Insurance Coverage and Preventive Healthcare",
+    subtitle = "Comparison Across New York State Counties",
+    x = "Uninsured Population (%)",
+    y = "Age-Adjusted Prevalence (%)"
+  ) +
+  theme_minimal()
+```
+
+The scatterplots show negative relationships between uninsured rates and all three preventive healthcare measures, with colorectal cancer screening exhibiting the strongest correlation (r = -0.234). However, one county has a substantially higher uninsured rate than the others, warranting further investigation.
+
+### Sensitivity Analysis
+
+```{r}
+healthcare_data %>%
+  slice_max(uninsured_rate, n = 5)
+```
+
+Yates County has the highest uninsured rate at 19.6%, more than twice that of Seneca County (8.7%). Given this substantial difference, further analysis is necessary to determine whether Yates County influences the observed correlations.
+
+```{r}
+bind_rows(
+  healthcare_long %>%
+    mutate(dataset = "All Counties"),
+  healthcare_long %>%
+    filter(county != "Yates") %>%
+    mutate(dataset = "Without Yates")
+) %>%
+  group_by(dataset, measure) %>%
+  summarise(
+    correlation = round(cor(uninsured_rate, rate), 3),
+    .groups = "drop"
+  ) %>%
+  pivot_wider(names_from = measure, values_from = correlation)
+```
+
+The sensitivity analysis reveals that Yates County has a noticeable influence on the relationship between uninsured rates and colorectal cancer screening. When Yates County is excluded, the correlation strengthens from -0.234 to -0.496. Meanwhile, routine checkups and mammography continue to exhibit weak correlations. Since Yates County represents a legitimate observation, it will remain in the primary analysis, with the sensitivity analysis providing additional context.
+
+### Linear Regression
+
+```{r}
+# Train regression models
+colorectal_model <- lm(
+  colorectal_rate ~ I(median_income / 10000) + uninsured_rate,
+  data = healthcare_data
+)
+
+mammography_model <- lm(
+  mammography_rate ~ I(median_income / 10000) + uninsured_rate,
+  data = healthcare_data
+)
+
+checkup_model <- lm(
+  checkup_rate ~ I(median_income / 10000) + uninsured_rate,
+  data = healthcare_data
+)
+
+# Organize models for comparison
+models <- list(
+  "Colorectal Screening" = colorectal_model,
+  "Mammography" = mammography_model,
+  "Routine Checkups" = checkup_model
+)
+
+# Compare regression coefficients
+map_dfr(models, tidy, .id = "measure") %>%
+  filter(term != "(Intercept)") %>%
+  mutate(
+    predictor = if_else(
+      term == "uninsured_rate",
+      "Uninsured Rate",
+      "Income per $10,000"
+    )
+  ) %>%
+  select(measure, predictor, estimate, p.value) %>%
+  mutate(across(where(is.numeric), ~round(.x, 4)))
+```
+
+
+```{r}
+map_dfr(models, glance, .id = "measure") %>%
+  select(measure, r.squared, adj.r.squared, p.value) %>%
+  mutate(across(where(is.numeric), ~round(.x, 4)))
+```
+Median household income is statistically significant for colorectal cancer screening and mammography at the unadjusted 0.05 significance level, while uninsured rates are not statistically significant in any of the three models. Colorectal cancer screening has the strongest overall model, explaining 16.9% of the variation across counties. Holding uninsured rates constant, every \$10,000 increase in median household income is associated with a 0.46 percentage-point increase in colorectal screening rates. However, the relatively low R-squared values suggest that additional factors influence preventive healthcare utilization. These findings are exploratory and should be interpreted cautiously.
+
+### Regression Diagnostics
+
+```{r}
+healthcare_data %>%
+  mutate(
+    predicted = fitted(colorectal_model),
+    residual = colorectal_rate - predicted
+  ) %>%
+  ggplot(aes(x = predicted, y = residual)) +
+  geom_point(color = "steelblue") +
+  geom_hline(yintercept = 0, linetype = "dashed",
+             color = "red") +
+  labs(
+    title = "Colorectal Screening Model Residuals",
+    x = "Predicted Screening Rate (%)",
+    y = "Residual (Percentage Points)"
+  ) +
+  theme_minimal()
+```
+
+The residual plot shows that prediction errors are generally distributed around zero without a clear systematic pattern. However, several counties have larger prediction errors, suggesting that the model does not fully explain differences in colorectal cancer screening rates. Further sensitivity analysis will help determine how influential observations affect the regression results.
+
+```{r}
+colorectal_model_sensitivity <- lm(
+  colorectal_rate ~ I(median_income / 10000) + uninsured_rate,
+  data = healthcare_data %>% filter(county != "Yates")
+)
+
+sensitivity_models <- list(
+  "All Counties" = colorectal_model,
+  "Without Yates" = colorectal_model_sensitivity
+)
+
+map_dfr(sensitivity_models, tidy, .id = "dataset") %>%
+  filter(term != "(Intercept)") %>%
+  select(dataset, term, estimate, p.value) %>%
+  mutate(across(where(is.numeric), ~round(.x, 6)))
+
+map_dfr(sensitivity_models, glance, .id = "dataset") %>%
+  select(dataset, nobs, r.squared) %>%
+  mutate(r.squared = round(r.squared, 4))
+```
+The exclusion of Yates County strengthens the negative relationship between uninsured rates and colorectal cancer screening, with the uninsured rate becoming statistically significant at the unadjusted 0.05 level. The R-squared increases from 16.9% to 32.79%, although the models use different sets of counties. Yates County remains included in the primary analysis because it represents a legitimate observation.
+
+## Geospatial Analysis
+
+Geospatial analysis was performed using county boundaries obtained from the U.S. Census Bureau's TIGERweb API in GeoJSON format. These boundaries were combined with the healthcare dataset using county FIPS codes to visualize geographic differences in preventive healthcare utilization and insurance coverage.
+
+```{r}
+# Acquire New York county boundaries through the TIGERweb API
+geo_url <- paste0(
+  "https://tigerweb.geo.census.gov/arcgis/rest/services/",
+  "Generalized_ACS2023/State_County/MapServer/11/query",
+  "?where=STATE%3D%2736%27",
+  "&outFields=GEOID,NAME",
+  "&returnGeometry=true",
+  "&outSR=4326",
+  "&f=geojson"
+)
+
+ny_counties <- st_read(geo_url, quiet = TRUE)
+
+# Combine geographic and healthcare data
+ny_healthcare_map <- ny_counties %>%
+  mutate(GEOID = as.character(GEOID)) %>%
+  left_join(healthcare_data, by = c("GEOID" = "county_fips"))
+
+# Validate the geographic dataset
+stopifnot(
+  nrow(ny_healthcare_map) == 62,
+  anyDuplicated(ny_healthcare_map$GEOID) == 0,
+  setequal(ny_healthcare_map$GEOID, healthcare_data$county_fips),
+  !anyNA(st_drop_geometry(ny_healthcare_map))
+)
+
+dim(ny_healthcare_map)
+```
+
+
+```{r}
+ggplot(ny_healthcare_map) +
+  geom_sf(
+    aes(fill = colorectal_rate),
+    color = "white",
+    linewidth = 0.3
+  ) +
+  scale_fill_viridis_c(
+    option = "C",
+    direction = -1
+  ) +
+  labs(
+    title = "Colorectal Cancer Screening Across New York State",
+    subtitle = "Age-adjusted prevalence by county, 2022",
+    fill = "Screening Rate (%)",
+    caption = "Source: CDC PLACES and U.S. Census TIGERweb"
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
+```
+
+```{r}
+ggplot(ny_healthcare_map) +
+  geom_sf(
+    aes(fill = uninsured_rate),
+    color = "white",
+    linewidth = 0.3
+  ) +
+  scale_fill_viridis_c(
+    option = "C",
+    direction = -1
+  ) +
+  labs(
+    title = "Uninsured Population Across New York State",
+    subtitle = "2019–2023 ACS five-year estimates by county",
+    fill = "Uninsured Rate (%)",
+    caption = "Source: U.S. Census ACS and TIGERweb"
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
+```
+
+The geographic visualization highlights Yates County as a noticeable outlier, with an uninsured rate of 19.6%. Most New York counties have substantially lower uninsured rates. Comparing this map with the colorectal cancer screening map demonstrates that higher uninsured rates do not consistently correspond to lower screening rates across all counties.
+
+## Limitations
+
+This analysis has several limitations. First, the data represents entire counties rather than individual patients, meaning the results cannot establish how household income or insurance status affects individual healthcare decisions. Second, the CDC PLACES data contains modeled estimates rather than directly observed county-level screening rates. The datasets also cover slightly different reporting periods.
+
+Additionally, the regression models only account for income and uninsured rates, leaving other potential factors, such as provider availability and transportation, unexplored. Geographic dependence between neighboring counties was not formally tested. Finally, the influence of Yates County demonstrates that individual observations can substantially affect statistical results.
+
+The findings should therefore be interpreted as exploratory associations rather than conclusive relationships. Because the CDC's estimation methodology can incorporate socioeconomic information such as poverty, the observed relationships with household income may partially reflect the underlying estimation process.
+
+## Conclusion
+
+This project examined the relationship between household income, health insurance coverage, and preventive healthcare utilization across New York State's 62 counties.
+
+The results showed that household income was positively correlated with all three preventive healthcare measures, with the strongest relationship observed in colorectal cancer screening. The regression analysis found that every $10,000 increase in median household income was associated with a 0.46 percentage-point increase in colorectal screening rates, holding uninsured rates constant.
+
+One of the most notable findings was the influence of Yates County. Although uninsured rates were not statistically significant in the primary regression models, excluding Yates County strengthened the negative relationship between uninsured rates and colorectal cancer screening and made it statistically significant under the model assumptions.
+
+Overall, the findings suggest that socioeconomic conditions are associated with preventive healthcare utilization, particularly colorectal cancer screening. However, income and insurance coverage alone explain only a limited proportion of the differences across counties. Healthcare organizations should consider additional barriers to preventive care when developing patient outreach strategies.
+
+## References
+
+- Centers for Disease Control and Prevention (CDC). (2025). [PLACES: Local Data for Better Health, County Data, 2025 Release](https://data.cdc.gov/500-Cities-Places/PLACES-Local-Data-for-Better-Health-County-Data-20/swc5-untb/data).
+- Centers for Disease Control and Prevention (CDC). [PLACES Methodology](https://www.cdc.gov/places/methodology/index.html).
+- U.S. Census Bureau. (2023). [American Community Survey 5-Year Estimates: DP03 – Selected Economic Characteristics](https://data.census.gov/table/ACSDP5Y2023.DP03).
+- U.S. Census Bureau. (2023). [TIGERweb Geographic Data – County Boundaries](https://tigerweb.geo.census.gov/arcgis/rest/services/Generalized_ACS2023/State_County/MapServer/11).
+- Nurse, M. (2026). [DATA 607 Final Project – Code and Data Repository](https://github.com/mj-nurse/mnurse-data_607/tree/main/final_project).
